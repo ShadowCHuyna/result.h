@@ -60,11 +60,26 @@
 		} as;                           \
 	} Result(T) 
 
+#define DECLARE_RESULT_NAME(NAME, T, E) \
+	typedef struct {                    \
+		Result_Status status;           \
+		union {                         \
+			T value;                    \
+			E error;                    \
+		} as;                           \
+	} NAME 
+
 #define Ok(T, VALUE) \
 	return (Result(T)) { .status = RESULT_OK, .as.value = (VALUE) }
 
 #define Err(T, ERROR) \
 	return (Result(T)) { .status = RESULT_ERR, .as.error = ERROR }                
+
+#define Ok_N(NAME, VALUE) \
+	return (NAME) { .status = RESULT_OK, .as.value = (VALUE) }
+
+#define Err_N(NAME, ERROR) \
+	return (NAME) { .status = RESULT_ERR, .as.error = ERROR }                
 
 typedef enum {
 	RESULT_ERR = 0,

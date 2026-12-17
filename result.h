@@ -65,7 +65,7 @@
 		Result_Status status;           \
 		union {                         \
 			T value;                    \
-			E err;                      \
+			E err;                    \
 		} as;                           \
 	} Result(NAME) 
 

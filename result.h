@@ -60,6 +60,16 @@
 		} as;                           \
 	} Result(T) 
 
+/*
+ * DECLARE_RESULT_NAME(String, const char *, const char *);
+ *
+ * Result(String) do_something() {
+ *      Ok(String, "Hello, world!");
+ * }
+ * 
+ * Result(String) res = do_something();
+ * printf("%s\n", res.as.value);
+*/
 #define DECLARE_RESULT_NAME(NAME, T, E) \
 	typedef struct {                    \
 		Result_Status status;           \
@@ -73,7 +83,7 @@
 	return (Result(T)) { .status = RESULT_OK, .as.value = (VALUE) }
 
 #define Err(T, ERROR) \
-	return (Result(T)) { .status = RESULT_ERR, .as.err = ERROR }                
+	return (Result(T)) { .status = RESULT_ERR, .as.err  = (ERROR) }                
 
 typedef enum {
 	RESULT_ERR = 0,

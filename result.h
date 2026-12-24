@@ -76,6 +76,16 @@ typedef struct Result_Err {
 		} as;                           \
 	} 
 
+/*
+ * DECLARE_RESULT_NAME(String, const char *);
+ *
+ * Result(String) do_something() {
+ *      Ok(String, "Hello, world!");
+ * }
+ * 
+ * Result(String) res = do_something();
+ * printf("%s\n", res.as.value);
+*/
 #define DECLARE_RESULT_NAME(NAME, T)    \
 	Result(NAME) {                      \
 		Result_Status status;           \

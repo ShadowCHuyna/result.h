@@ -9,8 +9,6 @@ Quick example:
 #include <stdlib.h>
 #include <stdio.h>
 
-DECLARE_RESULT(int);
-
 Result(int) divide(int a, int b) {
     if (b == 0)
         Err(int, "Zero division is not allowed.");

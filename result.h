@@ -7,7 +7,6 @@
  * #define RESULT_IMPLEMENTATION
  * #include "result.h"
  *                                                            
- * DECLARE_RESULT(int);
  *                                                            
  * Result(int)
  * divide(int a, int b) {
@@ -95,8 +94,15 @@ typedef struct Result_Err {
 		} as;                           \
 	} 
 
-#define Ok(T, VALUE) \
+#define OkVal(T, VALUE) \
 	return (Result(T)) { .status = RESULT_OK, .as.value = (VALUE) }
+
+#define OkVoid(T) \
+	OkVal(T, 0)
+
+#define __PICK_OK(_1, _2, NAME, ...) NAME
+
+#define Ok(...) __PICK_OK(__VA_ARGS__, OkVal, OkVoid)(__VA_ARGS__)
 
 #define Err(T, ERROR)            \
 	return (Result(T)) {         \
@@ -122,14 +128,38 @@ typedef enum {
 	RESULT_OK  = 1,
 } Result_Status;
 
+DECLARE_RESULT(char);
+DECLARE_RESULT_NAME(schar, signed char);
+DECLARE_RESULT_NAME(uchar, unsigned char);
+DECLARE_RESULT(short);
+DECLARE_RESULT_NAME(ushort, unsigned short);
+DECLARE_RESULT(int);
+DECLARE_RESULT_NAME(uint, unsigned int);
+DECLARE_RESULT(long);
+DECLARE_RESULT_NAME(ulong, unsigned long);
+DECLARE_RESULT_NAME(longlong, long long);
+DECLARE_RESULT_NAME(ulonglong, unsigned long long);
+DECLARE_RESULT(float);
+DECLARE_RESULT(double);
+DECLARE_RESULT_NAME(longdouble, long double);
+DECLARE_RESULT_NAME(String, char*);
+
+Result(void) {                         
+    Result_Status status;           
+    union {                         
+        char value;                    
+        Result_Err err;             
+    } as;                           
+};
+
 typedef void (*result_panic_cb)(Result_Err err, const char* file, const int line, const char* func);
 typedef void (*result_check_panic_cb)(const char* expr, const char* rule, const char* file, const int line, const char* func);
 
 extern result_panic_cb result_panic_cb_fn;
 extern result_check_panic_cb result_check_panic_cb_fn;
 
-DECLARE_RESULT_NAME(result_set_panic, int) result_set_panic(result_panic_cb cb);
-DECLARE_RESULT_NAME(result_set_check_panic, int) result_set_check_panic(result_check_panic_cb cb);
+Result(void) result_set_panic(result_panic_cb cb);
+Result(void) result_set_check_panic(result_check_panic_cb cb);
 
 _Noreturn void result_default_panic(Result_Err err, const char* file, const int line, const char* func);
 _Noreturn void result_default_check_panic(const char* expr, const char* rule, const char* file, const int line, const char* func);
@@ -211,18 +241,18 @@ _Noreturn void result_default_check_panic(const char* expr, const char* rule, co
 result_panic_cb result_panic_cb_fn = result_default_panic;
 result_check_panic_cb result_check_panic_cb_fn = result_default_check_panic;
 
-Result(result_set_panic) result_set_panic(result_panic_cb fn) {
+Result(void) result_set_panic(result_panic_cb fn) {
     if(fn == NULL) 
-        Err(result_set_panic, "Callback function pointer cannot be NULL");
+        Err(void, "Callback function pointer cannot be NULL");
     result_panic_cb_fn = fn;
-    Ok(result_set_panic, 0);
+    Ok(void);
 }
 
-Result(result_set_check_panic) result_set_check_panic(result_check_panic_cb fn) {
+Result(void) result_set_check_panic(result_check_panic_cb fn) {
     if(fn == NULL) 
-        Err(result_set_check_panic, "Callback function pointer cannot be NULL");
+        Err(void, "Callback function pointer cannot be NULL");
     result_check_panic_cb_fn = fn;
-    Ok(result_set_check_panic, 0);
+    Ok(void);
 }
 
 

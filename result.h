@@ -66,15 +66,6 @@ typedef struct Result_Err {
 	void* user_data;
 } Result_Err;
 
-#define DECLARE_RESULT(T)               \
-	Result(T) {                         \
-		Result_Status status;           \
-		union {                         \
-			T value;                    \
-			Result_Err err;             \
-		} as;                           \
-	} 
-
 /*
  * DECLARE_RESULT_NAME(String, const char *);
  *
@@ -94,34 +85,38 @@ typedef struct Result_Err {
 		} as;                           \
 	} 
 
-#define OkVal(T, VALUE) \
-	return (Result(T)) { .status = RESULT_OK, .as.value = (VALUE) }
+#define DECLARE_RESULT(T) DECLARE_RESULT_NAME(T, T)
 
-#define OkVoid(T) \
-	OkVal(T, 0)
+#define OkVal(T, VALUE) do{                                          \
+    result__failed = 0;                                              \
+    result__err = (Result_Err){0};                                   \
+	return (Result(T)) { .status = RESULT_OK, .as.value = (VALUE) }; \
+    } while(0)
 
-#define __PICK_OK(_1, _2, NAME, ...) NAME
+#define OkVoid(T) OkVal(T, 0)
 
-#define Ok(...) __PICK_OK(__VA_ARGS__, OkVal, OkVoid)(__VA_ARGS__)
+#define __RESULT_PICK__(_1, _2, NAME, ...) NAME
 
-#define Err(T, ERROR)            \
-	return (Result(T)) {         \
-        .status = RESULT_ERR,    \
-        .as.err.msg  = (ERROR),  \
-        .as.err.file = __FILE__, \
-        .as.err.line = __LINE__, \
-        .as.err.func = __func__  \
-    }
+#define Ok(...) __RESULT_PICK__(__VA_ARGS__, OkVal, OkVoid)(__VA_ARGS__)
 
-#define ErrCtx(T, ERROR, USER_DATA)      \
-	return (Result(T)) {                 \
-        .status = RESULT_ERR,            \
-        .as.err.msg  = (ERROR),          \
-        .as.err.user_data = (USER_DATA), \
-        .as.err.file = __FILE__,         \
-        .as.err.line = __LINE__,         \
-        .as.err.func = __func__          \
-    }
+#define ErrCtx(T, ERROR, USER_DATA) do{ \
+    result__failed = 1;                 \
+    result__err = (Result_Err){         \
+        .msg  = (ERROR),                \
+        .user_data = (USER_DATA),       \
+        .file = __FILE__,               \
+        .line = __LINE__,               \
+        .func = __func__                \
+    };                                  \
+	return (Result(T)) {                \
+        .status = RESULT_ERR,           \
+        .as.err = result__err           \
+    };                                  \
+    } while(0)
+
+#define ErrEmpt(T, ERROR) ErrCtx(T, ERROR, NULL)
+
+#define Err(T, ...) __RESULT_PICK__(__VA_ARGS__, ErrCtx, ErrEmpt)(T, __VA_ARGS__)
 
 typedef enum {
 	RESULT_ERR = 0,
@@ -143,14 +138,7 @@ DECLARE_RESULT(float);
 DECLARE_RESULT(double);
 DECLARE_RESULT_NAME(longdouble, long double);
 DECLARE_RESULT_NAME(String, char*);
-
-Result(void) {                         
-    Result_Status status;           
-    union {                         
-        char value;                    
-        Result_Err err;             
-    } as;                           
-};
+DECLARE_RESULT_NAME(void, char);
 
 typedef void (*result_panic_cb)(Result_Err err, const char* file, const int line, const char* func);
 typedef void (*result_check_panic_cb)(const char* expr, const char* rule, const char* file, const int line, const char* func);
@@ -161,79 +149,80 @@ extern result_check_panic_cb result_check_panic_cb_fn;
 Result(void) result_set_panic(result_panic_cb cb);
 Result(void) result_set_check_panic(result_check_panic_cb cb);
 
-_Noreturn void result_default_panic(Result_Err err, const char* file, const int line, const char* func);
-_Noreturn void result_default_check_panic(const char* expr, const char* rule, const char* file, const int line, const char* func);
+[[noreturn]]
+void result_default_panic(Result_Err err, const char* file, const int line, const char* func);
+[[noreturn]]
+void result_default_check_panic(const char* expr, const char* rule, const char* file, const int line, const char* func);
 
 #define TRY(EXPR) ({                           \
     result__err = (Result_Err){0};             \
-    __auto_type result__r = (EXPR);            \
-    result__failed = !result__r.status;        \
-    if (result__failed)                        \
-        result__err = result__r.as.err;        \
+    result__failed = 0;                        \
+    auto result__r = (EXPR);                   \
     result__r.status                           \
         ? result__r.as.value                   \
-        : (__typeof__(result__r.as.value)){0}; \
+        : (typeof(result__r.as.value)){0};     \
 })
 
 #define TRY_PANIC(EXPR) ({                                                      \
     result__err = (Result_Err){0};                                              \
-    __auto_type result__r = (EXPR);                                             \
-    result__failed = !result__r.status;                                         \
-    if (!result__r.status)                                                      \
-        result__err = result__r.as.err;                                         \
+    result__failed = 0;                                                         \
+    auto result__r = (EXPR);                                                    \
     result__r.status                                                            \
         ? result__r.as.value                                                    \
         : ({                                                                    \
             result_panic_cb_fn(result__r.as.err, __FILE__, __LINE__, __func__); \
-            (__typeof__(result__r.as.value)){0};                                \
+            (typeof(result__r.as.value)){0};                                    \
         });                                                                     \
 })
 
-#define TRY_CHECK(EXPR, RULE) ({    \
-    result__err = (Result_Err){0};  \
-	result__failed = 0;             \
-    __auto_type result__r = (EXPR); \
-    (result__r RULE)                \
-    ? result__r                     \
-    : ({                            \
-        result__failed = 1;         \
-        (__typeof__(result__r)){0}; \
-    });                             \
+#define TRY_CHECK(EXPR, VAR_NAME, RULE) ({ \
+    result__err = (Result_Err){0};         \
+	result__failed = 0;                    \
+    auto VAR_NAME = (EXPR);                \
+    (RULE)                                 \
+    ? VAR_NAME                             \
+    : ({                                   \
+        result__failed = 1;                \
+        (typeof(VAR_NAME)){0};             \
+    });                                    \
 })
 
-#define TRY_CHECK_PANIC(EXPR, RULE) ({                                       \
-    result__err = (Result_Err){0};                                           \
-	result__failed = 0;                                                      \
-    __auto_type result__r = (EXPR);                                          \
-    (result__r RULE)                                                         \
-    ? result__r                                                              \
-    : ({                                                                     \
-        result__failed = 1;                                                  \
+#define TRY_CHECK_PANIC(EXPR, VAR_NAME, RULE) ({                              \
+    result__err = (Result_Err){0};                                            \
+	result__failed = 0;                                                       \
+    auto VAR_NAME = (EXPR);                                                   \
+    (RULE)                                                                    \
+    ? VAR_NAME                                                                \
+    : ({                                                                      \
+        result__failed = 1;                                                   \
         result_check_panic_cb_fn(#EXPR, #RULE, __FILE__, __LINE__, __func__); \
-        (__typeof__(result__r)){0};                                          \
-    });                                                                      \
+        (typeof(VAR_NAME)){0};                                                \
+    });                                                                       \
 })
 
 #define CATCH(NAME) ; \
 	for (Result_Err NAME = result__err; result__failed && ((void)NAME, (result__failed = 0, 1)); )
 
-extern _Thread_local int result__failed;
-extern _Thread_local Result_Err result__err;
+extern thread_local int result__failed;
+extern thread_local Result_Err result__err;
 
 #ifdef RESULT_IMPLEMENTATION
 
 #include <stdlib.h>
 #include <stdio.h>
 
-_Thread_local int result__failed = 0;
-_Thread_local Result_Err result__err = {0};
+thread_local int result__failed = 0;
+thread_local Result_Err result__err = {0};
 
-_Noreturn void result_default_panic(Result_Err err, const char* file, const int line, const char* func) {
+[[noreturn]]
+void result_default_panic(Result_Err err, const char* file, const int line, const char* func) {
     fprintf(stderr, "%s:%d: %s\n", file, line, func);
     fprintf(stderr, "└──%s:%d: %s: Error: %s\n", err.file, err.line, err.func, err.msg);
     abort();
 }
-_Noreturn void result_default_check_panic(const char* expr, const char* rule, const char* file, const int line, const char* func) {
+
+[[noreturn]]
+void result_default_check_panic(const char* expr, const char* rule, const char* file, const int line, const char* func) {
     fprintf(stderr, "%s:%d: %s: Error: expected %s %s\n", file, line, func, expr, rule);
     abort();
 }
